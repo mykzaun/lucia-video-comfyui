@@ -27,6 +27,8 @@ RUN git clone --depth 1 https://github.com/Comfy-Org/ComfyUI.git /app/ComfyUI \
     && pip install --no-cache-dir runpod requests huggingface-hub hf_transfer \
     && rm -f /tmp/comfy_reqs.txt
 
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+
 COPY extra_model_paths.yaml /app/extra_model_paths.yaml
 COPY handler.py /app/handler.py
 
