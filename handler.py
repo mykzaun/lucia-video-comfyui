@@ -59,6 +59,27 @@ def _ensure_comfy_running() -> None:
         except Exception:
             pass
 
+    # Symlink MMAudio models & controlnet_aux ONNX cache onto network volume so
+    # ComfyUI-MMAudio sees /runpod-volume/models/mmaudio and DWPose downloads once.
+    vol_models = Path("/runpod-volume/models")
+    if vol_models.exists():
+        for src_link, dst_dir in (
+            (COMFY_DIR / "models" / "mmaudio", vol_models / "mmaudio"),
+            (COMFY_DIR / "custom_nodes" / "comfyui_controlnet_aux" / "ckpts", vol_models / "controlnet_aux_ckpts"),
+        ):
+            try:
+                dst_dir.mkdir(parents=True, exist_ok=True)
+                if src_link.is_symlink() or src_link.exists():
+                    if not src_link.is_symlink():
+                        import shutil
+                        shutil.rmtree(src_link, ignore_errors=True)
+                    else:
+                        src_link.unlink(missing_ok=True)
+                src_link.parent.mkdir(parents=True, exist_ok=True)
+                src_link.symlink_to(dst_dir)
+            except Exception as exc:
+                print(f"[worker] symlink {src_link} -> {dst_dir} skipped: {exc}", flush=True)
+
     cmd = [
         sys.executable,
         "-u",
@@ -157,6 +178,20 @@ def handler(job: dict) -> dict:
     if inp.get("action") == "list_models":
         return _list_volume_models()
 
+    if inp.get("action") == "list_nodes":
+        _, info = _http_json("GET", "/object_info", timeout=30)
+        filt = str(inp.get("filter") or "").lower()
+        keys = sorted(k for k in info.keys() if not filt or filt in k.lower())
+        return {"count": len(keys), "nodes": keys[:200]}
+
+    if inp.get("action") == "node_info":
+        nodes = inp.get("nodes") or ([inp["node"]] if inp.get("node") else [])
+        out = {}
+        for n in nodes:
+            code, info = _http_json("GET", f"/object_info/{n}", timeout=30)
+            out[n] = info if code == 200 else {"error": f"HTTP {code}"}
+        return {"node_info": out}
+
     workflow = inp.get("workflow")
     if not isinstance(workflow, dict) or not workflow:
         return {"error": "Missing or invalid 'workflow' object in input"}
@@ -166,6 +201,15 @@ def handler(job: dict) -> dict:
     for item in inp.get("images") or []:
         name = Path(str(item.get("name", ""))).name
         data_b64 = item.get("image", "")
+        if not name or not data_b64:
+            continue
+        dst = COMFY_INPUT_DIR / name
+        dst.write_bytes(_decode_b64(data_b64))
+        written_inputs.append(dst)
+
+    for item in inp.get("videos") or []:
+        name = Path(str(item.get("name", ""))).name
+        data_b64 = item.get("video", "")
         if not name or not data_b64:
             continue
         dst = COMFY_INPUT_DIR / name

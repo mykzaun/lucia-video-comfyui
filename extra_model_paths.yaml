@@ -16,6 +16,7 @@ runpod_volume:
     text_encoders/
   vae: vae/
   loras: loras/
+  mmaudio: mmaudio/
   latent_upscale_models: latent_upscale_models/
   upscale_models: upscale_models/
   embeddings: embeddings/
