@@ -59,6 +59,15 @@ def _ensure_comfy_running() -> None:
         except Exception:
             pass
 
+    if Path("/runpod-volume").exists():
+        for env_key, sub in (
+            ("TRITON_CACHE_DIR", ".triton_cache"),
+            ("TORCHINDUCTOR_CACHE_DIR", ".inductor_cache"),
+        ):
+            cache_dir = Path("/runpod-volume") / sub
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            os.environ.setdefault(env_key, str(cache_dir))
+
     cmd = [
         sys.executable,
         "-u",
